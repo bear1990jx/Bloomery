@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     session_max_age_days: int = 30
     secure_cookies: bool = False  # set true behind HTTPS
     static_dir: Path = Path("./static")
+    cloudflare_access_issuer: str = ""
+    cloudflare_access_audience: str = ""
+    cloudflare_access_host: str = ""
+    cloudflare_access_email: str = ""
+    cloudflare_access_username: str = ""
 
     # AI defaults; overridden by in-app settings (Profile → AI assistant). See ai.PROVIDERS.
     ai_provider: str = "none"
