@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from sqlmodel import Session, select
 
 from . import contraception
+from .cloudflare_access import access_username
 from .cycles import Engine, Profile
 from .db import get_session
 from .i18n import use_user
@@ -32,7 +33,7 @@ async def current_user(request: Request, db: SessionDep) -> User:
     # async on purpose: runs in the request's own context, so the language set here reaches the endpoint
     uid = request.session.get("uid")
     user = db.get(User, uid) if uid else None
-    if not user:
+    if not user or (request.session.get("cloudflare_access") and await access_username(request) != user.username):
         raise HTTPException(401, "Not authenticated")
     use_user(db, user.id)
     return user

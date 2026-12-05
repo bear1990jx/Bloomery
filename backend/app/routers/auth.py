@@ -7,9 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import object_session
 from sqlmodel import func, select
 
+from ..cloudflare_access import access_username, clear_login
 from ..config import get_settings
-from ..deps import SessionDep, UserDep, hash_pw, life_stage, verify_pw
-from ..i18n import _, user_lang, user_words
+from ..deps import SessionDep, UserDep, current_user, hash_pw, life_stage, verify_pw
+from ..i18n import _, use_user, user_lang, user_words
 from ..models import Setting, User
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -97,19 +98,27 @@ def login(body: Credentials, request: Request, db: SessionDep):
         raise HTTPException(401, _("Invalid username or password"))
     for k in keys:
         FAILS.pop(k, None)
+    request.session.clear()
     request.session["uid"] = u.id
     return public_user(u)
 
 
 @router.post("/logout")
 def logout(request: Request):
-    request.session.clear()
+    clear_login(request)
     return {"ok": True}
 
 
 @router.get("/me")
-def me(user: UserDep):
-    return public_user(user)
+async def me(request: Request, db: SessionDep):
+    if not request.session.get("uid") and (username := await access_username(request)):
+        user = db.exec(select(User).where(User.username == username)).first()
+        if user:
+            request.session.clear()
+            request.session.update(uid=user.id, cloudflare_access=True)
+            use_user(db, user.id)
+            return public_user(user)
+    return public_user(await current_user(request, db))
 
 
 class PasswordChange(BaseModel):
@@ -166,6 +175,6 @@ def verify_pin(body: PinCheck, request: Request, user: UserDep, db: SessionDep):
     left = PIN_TRIES - len(FAILS[k])
     if left <= 0:
         FAILS.pop(k, None)
-        request.session.clear()
+        clear_login(request)
         raise HTTPException(401, _("Too many wrong PINs. Log in with your password."))
     raise HTTPException(400, f"Wrong PIN, {left} {'try' if left == 1 else 'tries'} left")
