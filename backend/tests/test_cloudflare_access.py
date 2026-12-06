@@ -64,9 +64,9 @@ def test_single_sign_on_uses_existing_account_and_requires_access_on_later_reque
     assert client.get("/api/cycle/overview", headers=headers).status_code == 200
     assert client.get("/api/cycle/overview").status_code == 401
     assert client.get("/api/cycle/overview", headers=signed_headers(email="other@example.com")).status_code == 401
-    assert client.post("/api/auth/logout", headers=headers).status_code == 200
-    assert client.get("/api/auth/me", headers=headers).status_code == 401
-    assert client.get("/api/auth/me", headers=signed_headers(sub="fresh-access-session")).status_code == 200
+    assert client.post("/api/auth/logout", headers=headers).json()["redirect"] == "/cdn-cgi/access/logout"
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
 
 
 def test_untrusted_access_credentials_do_not_log_in(access):
