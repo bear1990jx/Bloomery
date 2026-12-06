@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import object_session
 from sqlmodel import func, select
 
-from ..cloudflare_access import access_username, clear_login
+from ..cloudflare_access import access_username, lock_login
 from ..config import get_settings
 from ..deps import SessionDep, UserDep, current_user, hash_pw, life_stage, verify_pw
 from ..i18n import _, use_user, user_lang, user_words
@@ -105,7 +105,10 @@ def login(body: Credentials, request: Request, db: SessionDep):
 
 @router.post("/logout")
 def logout(request: Request):
-    clear_login(request)
+    access_session = request.session.get("cloudflare_access")
+    request.session.clear()
+    if access_session:
+        return {"ok": True, "redirect": "/cdn-cgi/access/logout"}
     return {"ok": True}
 
 
@@ -175,6 +178,6 @@ def verify_pin(body: PinCheck, request: Request, user: UserDep, db: SessionDep):
     left = PIN_TRIES - len(FAILS[k])
     if left <= 0:
         FAILS.pop(k, None)
-        clear_login(request)
+        lock_login(request)
         raise HTTPException(401, _("Too many wrong PINs. Log in with your password."))
     raise HTTPException(400, f"Wrong PIN, {left} {'try' if left == 1 else 'tries'} left")

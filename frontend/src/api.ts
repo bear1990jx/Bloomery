@@ -30,6 +30,11 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return r.json()
 }
 
+export async function logout() {
+  const result = await api<{ redirect?: string }>('/api/auth/logout', { method: 'POST', today: false })
+  if (result.redirect === '/cdn-cgi/access/logout') location.assign(result.redirect)
+}
+
 // ---------------------------------------------------------------- types
 export type User = {
   id: number

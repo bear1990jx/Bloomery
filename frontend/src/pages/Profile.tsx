@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Type, Languages, Bell, ChevronRight, Download, LogOut, Moon, Sparkles, Trash2, Upload, KeyRound, Lock, DatabaseBackup, Pill } from 'lucide-react'
-import { api, iso, type LifeStage, type Overview, type User } from '../api'
+import { api, iso, logout as logoutSession, type LifeStage, type Overview, type User } from '../api'
 import { LOCK_CHOICES, lockAfterMin, setLockAfter, useApp, useFetch } from '../state'
 import { SectionTitle, Sheet, Stepper } from '../components/ui'
 import { extractAppleHealth } from '../appleHealth'
@@ -93,7 +93,7 @@ export default function Profile() {
     }
   }
   const logout = async () => {
-    await api('/api/auth/logout', { body: {}, today: false })
+    await logoutSession()
     setUser(null)
   }
   const LEARNED = { cycle_length: (o: any) => o.predicted_cycle_length, period_length: (o: any) => o.predicted_period_length, luteal_length: (o: any) => o.luteal_length }

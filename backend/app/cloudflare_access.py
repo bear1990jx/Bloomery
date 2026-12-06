@@ -50,13 +50,13 @@ async def access_username(request: Request) -> str | None:
     ):
         return None
     fingerprint = hashlib.sha256(token.encode()).hexdigest()
-    if fingerprint == request.session.get("cloudflare_access_signed_out"):
+    if fingerprint == request.session.get("cloudflare_access_pin_locked"):
         return None
     email = await run_in_threadpool(_email, token, issuer, settings.cloudflare_access_audience)
     return settings.cloudflare_access_username if email == settings.cloudflare_access_email.casefold() else None
 
 
-def clear_login(request: Request) -> None:
+def lock_login(request: Request) -> None:
     request.session.clear()
     if token := request.headers.get(TOKEN_HEADER):
-        request.session["cloudflare_access_signed_out"] = hashlib.sha256(token.encode()).hexdigest()
+        request.session["cloudflare_access_pin_locked"] = hashlib.sha256(token.encode()).hexdigest()

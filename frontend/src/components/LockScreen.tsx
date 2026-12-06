@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Delete, ScanFace } from 'lucide-react'
-import { api } from '../api'
+import { api, logout as logoutSession } from '../api'
 import { useApp } from '../state'
 import { Logo } from './ui'
 import { passkeysSupported, unlockWithPasskey } from '../webauthn'
@@ -34,7 +34,7 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     setBusy(true); setErr('')
     unlockWithPasskey().then(onUnlock).catch((e) => setErr(e.name === 'NotAllowedError' ? t('Cancelled. Use your PIN or try again.') : e.message)).finally(() => setBusy(false))
   }
-  const logout = async () => { await api('/api/auth/logout', { method: 'POST', today: false }).catch(() => {}); setUser(null) }
+  const logout = async () => { await logoutSession().catch(() => {}); setUser(null) }
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-canvas px-8 pb-safe">
