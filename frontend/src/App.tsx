@@ -39,7 +39,21 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    api<User>('/api/auth/me', { today: false }).then(setUser).catch(() => setUser(null)).finally(() => setReady(true))
+    const reconnectKey = 'bloomery.auth.reconnect'
+    api<User>('/api/auth/me', { today: false }).then((account) => {
+      sessionStorage.removeItem(reconnectKey)
+      setUser(account)
+    }).catch((error: unknown) => {
+      const installed = matchMedia('(display-mode: standalone)').matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true
+      if (installed && navigator.onLine && (error instanceof TypeError || error instanceof SyntaxError) &&
+        !sessionStorage.getItem(reconnectKey)) {
+        sessionStorage.setItem(reconnectKey, '1')
+        location.replace('/api/auth/reconnect')
+        return
+      }
+      setUser(null)
+    }).finally(() => setReady(true))
     const onUnauth = () => setUser(null)
     addEventListener('bloomery:unauthorized', onUnauth)
     return () => removeEventListener('bloomery:unauthorized', onUnauth)

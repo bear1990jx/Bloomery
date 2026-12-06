@@ -3,6 +3,7 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import object_session
 from sqlmodel import func, select
@@ -122,6 +123,12 @@ async def me(request: Request, db: SessionDep):
             use_user(db, user.id)
             return public_user(user)
     return public_user(await current_user(request, db))
+
+
+@router.get("/reconnect", include_in_schema=False)
+def reconnect():
+    # A top-level navigation outside the PWA's offline shell can complete an Access redirect.
+    return RedirectResponse("/", status_code=303)
 
 
 class PasswordChange(BaseModel):

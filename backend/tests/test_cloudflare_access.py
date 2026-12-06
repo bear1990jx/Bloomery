@@ -90,3 +90,11 @@ def test_sso_is_hostname_scoped_and_local_password_login_still_works(access):
     credentials = {"username": USERNAME, "password": PASSWORD}
     assert client.post(f"{lan_url}/api/auth/login", json=credentials).status_code == 200
     assert client.get(f"{lan_url}/api/auth/me").json()["username"] == USERNAME
+
+
+def test_access_reconnect_returns_to_app_without_caching(access):
+    client, _ = access
+    response = client.get("/api/auth/reconnect", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert response.headers["cache-control"] == "no-store"
