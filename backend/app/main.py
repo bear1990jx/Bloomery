@@ -2,12 +2,13 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import VERSION, backup
+from .cloudflare_access import access_required
 from .config import get_settings
 from .db import init_db
 from .notify import scheduler
@@ -70,13 +71,19 @@ def create_app() -> FastAPI:
             app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
-        def spa(path: str):
+        def spa(path: str, request: Request):
             if path.startswith("api/"):
                 raise HTTPException(404)
             f = (static / path).resolve()
-            if path and f.is_file() and static.resolve() in f.parents:
+            index = static / "index.html"
+            if path and f != index.resolve() and f.is_file() and static.resolve() in f.parents:
                 return FileResponse(f)
-            return FileResponse(static / "index.html", headers={"Cache-Control": "no-cache"})
+            if access_required(request):
+                html = index.read_text(encoding="utf-8").replace(
+                    "</head>", '<meta name="bloomery-access-only" content="true"></head>', 1
+                )
+                return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
     return app
 

@@ -13,6 +13,11 @@ from .config import get_settings
 TOKEN_HEADER = "cf-access-jwt-assertion"
 
 
+def access_required(request: Request) -> bool:
+    host = get_settings().cloudflare_access_host
+    return bool(host and request.url.hostname == host)
+
+
 @lru_cache(maxsize=4)
 def _keys(issuer: str) -> jwt.PyJWKClient:
     return jwt.PyJWKClient(f"{issuer}/cdn-cgi/access/certs", timeout=3)
@@ -41,8 +46,7 @@ async def access_username(request: Request) -> str | None:
     token = request.headers.get(TOKEN_HEADER)
     if (
         not token
-        or not settings.cloudflare_access_host
-        or request.url.hostname != settings.cloudflare_access_host
+        or not access_required(request)
         or not settings.cloudflare_access_username
         or not settings.cloudflare_access_audience
         or not settings.cloudflare_access_email

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import object_session
 from sqlmodel import func, select
 
-from ..cloudflare_access import access_username, lock_login
+from ..cloudflare_access import TOKEN_HEADER, access_required, access_username, lock_login
 from ..config import get_settings
 from ..deps import SessionDep, UserDep, current_user, hash_pw, life_stage, verify_pw
 from ..i18n import _, use_user, user_lang, user_words
@@ -56,6 +56,8 @@ def status(request: Request, db: SessionDep):
 
 @router.post("/register")
 def register(body: Credentials, request: Request, db: SessionDep):
+    if access_required(request):
+        raise HTTPException(403, "Use Cloudflare Access on this hostname")
     if not registration_open(db):
         raise HTTPException(403, _("Registration is closed"))
     uname = body.username.strip().lower()
@@ -87,6 +89,8 @@ def _throttled(*keys: str) -> bool:
 
 @router.post("/login")
 def login(body: Credentials, request: Request, db: SessionDep):
+    if access_required(request):
+        raise HTTPException(403, "Use Cloudflare Access on this hostname")
     uname = body.username.strip().lower()
     # per-IP only: a per-username limit would let strangers lock the owner out of an internet-facing instance
     keys = (f"ip:{request.client.host if request.client else '?'}",)
@@ -106,7 +110,7 @@ def login(body: Credentials, request: Request, db: SessionDep):
 
 @router.post("/logout")
 def logout(request: Request):
-    access_session = request.session.get("cloudflare_access")
+    access_session = access_required(request) or request.session.get("cloudflare_access")
     request.session.clear()
     if access_session:
         return {"ok": True, "redirect": "/cdn-cgi/access/logout"}
@@ -115,13 +119,20 @@ def logout(request: Request):
 
 @router.get("/me")
 async def me(request: Request, db: SessionDep):
-    if not request.session.get("uid") and (username := await access_username(request)):
+    if access_required(request):
+        username = await access_username(request)
+        if not username:
+            if request.headers.get(TOKEN_HEADER):
+                raise HTTPException(403, "Cloudflare identity could not be verified or is not linked to Bloomery.")
+            raise HTTPException(401, "Cloudflare sign-in required.")
         user = db.exec(select(User).where(User.username == username)).first()
-        if user:
+        if not user:
+            raise HTTPException(403, "The Bloomery account linked to Cloudflare was not found.")
+        if request.session.get("uid") != user.id or not request.session.get("cloudflare_access"):
             request.session.clear()
             request.session.update(uid=user.id, cloudflare_access=True)
-            use_user(db, user.id)
-            return public_user(user)
+        use_user(db, user.id)
+        return public_user(user)
     return public_user(await current_user(request, db))
 
 
