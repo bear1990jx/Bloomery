@@ -49,7 +49,7 @@ def access(tmp_path, monkeypatch):
         return {cloudflare_access.TOKEN_HEADER: jwt.encode(claims, private_key, algorithm="RS256")}
 
     with TestClient(app, base_url=f"https://{HOST}") as client:
-        response = client.post("/api/auth/register", json={"username": USERNAME, "password": PASSWORD})
+        response = client.post("http://lan.local/api/auth/register", json={"username": USERNAME, "password": PASSWORD})
         assert response.status_code == 200
         client.cookies.clear()
         yield client, signed_headers
@@ -80,7 +80,8 @@ def test_untrusted_access_credentials_do_not_log_in(access):
         signed_headers(private_key=other_key),
         {"cf-access-authenticated-user-email": EMAIL},
     ):
-        assert client.get("/api/auth/me", headers=headers).status_code == 401
+        response = client.get("/api/auth/me", headers=headers)
+        assert response.status_code == (403 if cloudflare_access.TOKEN_HEADER in headers else 401)
 
 
 def test_sso_is_hostname_scoped_and_local_password_login_still_works(access):
@@ -88,6 +89,8 @@ def test_sso_is_hostname_scoped_and_local_password_login_still_works(access):
     lan_url = "http://192.168.1.2:8420"
     assert client.get(f"{lan_url}/api/auth/me", headers=signed_headers()).status_code == 401
     credentials = {"username": USERNAME, "password": PASSWORD}
+    assert client.post("/api/auth/login", json=credentials).status_code == 403
+    assert client.post("/api/auth/register", json=credentials).status_code == 403
     assert client.post(f"{lan_url}/api/auth/login", json=credentials).status_code == 200
     assert client.get(f"{lan_url}/api/auth/me").json()["username"] == USERNAME
 

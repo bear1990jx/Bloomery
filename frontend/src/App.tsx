@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { BarChart3, CalendarDays, Flower2, Sparkles, User as UserIcon, X } from 'lucide-react'
-import { api, type User } from './api'
+import { ApiError, api, type User } from './api'
 import { idleTooLong, markActive, useApp } from './state'
 import { Spinner } from './components/ui'
 import Auth from './pages/Auth'
@@ -27,6 +27,9 @@ const TABS = [
 export default function App() {
   const { user, setUser, toast, notify } = useApp()
   const [ready, setReady] = useState(false)
+  const [accessError, setAccessError] = useState('')
+  const accessOnly = location.hostname === import.meta.env.VITE_BLOOMERY_ACCESS_HOST ||
+    document.querySelector('meta[name="bloomery-access-only"]') !== null
   const [locked, setLocked] = useState(idleTooLong)  // only matters when user.pin_set
 
   useEffect(() => { if (ready && !user?.pin_set) setLocked(false) }, [ready, user])  // fresh password login = unlocked
@@ -46,20 +49,32 @@ export default function App() {
     }).catch((error: unknown) => {
       const installed = matchMedia('(display-mode: standalone)').matches ||
         (navigator as Navigator & { standalone?: boolean }).standalone === true
-      if (installed && navigator.onLine && (error instanceof TypeError || error instanceof SyntaxError) &&
+      const accessNeedsLogin = accessOnly && error instanceof ApiError && error.status === 401
+      if ((installed || accessOnly) && navigator.onLine &&
+        (accessNeedsLogin || error instanceof TypeError || error instanceof SyntaxError) &&
         !sessionStorage.getItem(reconnectKey)) {
         sessionStorage.setItem(reconnectKey, '1')
         location.replace('/api/auth/reconnect')
         return
       }
+      if (accessOnly && error instanceof ApiError && error.status === 403) setAccessError(error.message)
       setUser(null)
     }).finally(() => setReady(true))
     const onUnauth = () => setUser(null)
     addEventListener('bloomery:unauthorized', onUnauth)
     return () => removeEventListener('bloomery:unauthorized', onUnauth)
-  }, [setUser])
+  }, [accessOnly, setUser])
 
   if (!ready) return <div className="pt-40"><Spinner /></div>
+  if (!user && accessOnly) return (
+    <main className="mx-auto max-w-md px-6 pt-24 text-center">
+      <h1 className="text-2xl font-black">Bloomery</h1>
+      <p className="my-5" role="status">{accessError || 'Sign in with Cloudflare Access to continue.'}</p>
+      <a className="font-bold underline" href={accessError ? '/cdn-cgi/access/logout' : '/api/auth/reconnect'}>
+        {accessError ? 'Switch Cloudflare account' : 'Continue to Cloudflare'}
+      </a>
+    </main>
+  )
   if (!user) return <Auth />
   if (!user.onboarded) return <Onboarding />
 
